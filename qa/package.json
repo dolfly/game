@@ -1,0 +1,13 @@
+{
+  "name": "game-blindplay-qa",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "生成物「盲玩」质检：三层隔离 + build digest 绑定 + 单一物理工具面",
+  "scripts": {
+    "test": "node --test blindplay.test.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "^1.63.0"
+  }
+}

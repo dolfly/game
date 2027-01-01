@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  # 单测：盲玩判定纯逻辑（node:test，无浏览器依赖，不需 npm install）
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 单元测试（qa/blindplay.test.mjs）
+        run: node --test qa/blindplay.test.mjs
+
+  # 构建：三个游戏各自 esbuild 打包，产物 dist/index.html 上传 artifact
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        game: [cf-transport-ship, qq-speed, pelican-bike]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 安装依赖并构建 ${{ matrix.game }}
+        run: |
+          cd "${{ matrix.game }}"
+          npm ci --no-audit --no-fund
+          node build.mjs
+      - name: 上传产物 dist/index.html
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.game }}-dist
+          path: ${{ matrix.game }}/dist/index.html
+          if-no-files-found: error
