@@ -1,6 +1,6 @@
-# 盲玩质检 测试计划（DO-901 / TO）
+# 盲玩质检 + 根导航页 测试计划（DO-901 / TO）
 
-验收标准 → 用例 → 实测结果的对照表。判定逻辑实现见 `blindplay.mjs`，开发单测见 `blindplay.test.mjs`（纯逻辑），本文档与 `blindplay.e2e.test.mjs`（端到端，TO 编写，独立于开发单测）配套。
+验收标准 → 用例 → 实测结果的对照表。判定逻辑实现见 `blindplay.mjs`，开发单测见 `blindplay.test.mjs` / `nav.test.mjs`（纯逻辑），本文档与 `blindplay.e2e.test.mjs`、`nav.e2e.test.mjs`（端到端，TO 编写，独立于开发单测）配套。
 
 ## 验收标准 → 用例映射
 
@@ -35,7 +35,16 @@ BLINDPLAY_CHROMIUM=<chromium路径> node --test qa/blindplay.e2e.test.mjs
 2. ~~favicon/资源 404 console.error 快照前误判风险~~ → 已修：`Failed to load resource` 类归「资源加载失败」，只记录不翻判定。
 3. ~~浏览器解析顺序实现与 README 不一致~~ → 已对齐 `--chromium` 优先；~~`POST /` 返回产物~~ → 非 GET/HEAD 一律 405。
 
+## 根导航页（2027-01-01 增量，dolfly 需求：根 `index.html` 导航三款游戏）
+
+| 验收点 | 用例 | 所在 |
+| --- | --- | --- |
+| 根 `index.html` 静态导航、零外部依赖 | 外部引用扫描（href/src/http(s)/@import/script/link 全空）+ 浏览器实渲染（3 卡片、无 pageerror） | 本文件记录；开发单测 nav.test.mjs |
+| 部署布局 `fnnas/game/` 下导航可达 | 镜像布局起服务：根页 200；逐一跟随卡片链接 → 各游戏页 200 且含 canvas；链接形态断言（相对路径、直达 `/index.html`、无 scheme/绝对路径） | `nav.e2e.test.mjs` |
+| 浏览器点卡跳转 | 点击第一张卡 → 落到 pelican-bike 游戏页且存在 canvas | TO 实测记录（一次性脚本，未入库） |
+
 ## 遗留建议（不阻断）
 
 - `stale_from_previous: true` 时退出码仍跟随 playable（0）：流水线消费方须读字段；或后续考虑 stale 独立退出码。
 - 观察：cf-transport-ship 的 canvas 检测为 300x150（属性默认值，游戏靠 CSS 拉伸），不影响判定（>0 即过）。
+- 部署提示：导航页链接为相对路径 `./<游戏>/index.html`，以 `…/game`（无尾斜杠）访问时相对解析依赖服务器重定向到 `…/game/`；发布后由 KO/PO 实测确认。
