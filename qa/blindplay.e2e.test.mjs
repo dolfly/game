@@ -5,8 +5,8 @@
 //   B. 验收标准 1：判定 JSON 含 verdict + 逐条命中/未命中理由
 //   C. 验收标准 2：digest 绑定 —— 产物变更后 --previous 报「判定作废」
 //   D. 三层隔离：单文件服务对穿越/大小写/查询串/非 GET 方法的活边界
-//   E. 已知行为记录：交互后才出现的 console.error 目前不影响判定（只落 stderr）——
-//      本用例记录现状，缺陷跟踪见 issue DO-901 测试报告，修复后应改断言。
+//   E. 交互期 console.error 修复回归：交互后才出现的非资源 console.error 翻转判定，
+//      资源 404（Failed to load resource）只落 stderr 不翻判定（5d7cfa6 修复，DO-901）。
 //
 // 运行：node --test qa/blindplay.e2e.test.mjs
 // 无可用浏览器时浏览器用例自动 skip（纯逻辑/隔离用例照常跑）。
@@ -217,8 +217,9 @@ test('隔离边界：穿越/编码/大小写/查询串/方法', async () => {
     assert.equal(await hit('//src/main.js'), 404);
     assert.equal(await hit('/INDEX.HTML'), 404, '大小写不放宽入口');
     assert.equal(await hit('/textures/a.png'), 404);
-    // 现状记录：POST 也返回产物（只读、无状态）；如需严格单入口可改 405 —— 见测试报告建议项
-    assert.equal(await hit('/', 'POST'), 200);
+    // 非 GET/HEAD 一律 405（5d7cfa6 起；HEAD 返回 200 空体）
+    assert.equal(await hit('/', 'POST'), 405);
+    assert.equal(await hit('/', 'HEAD'), 200);
   } finally {
     server.close();
   }
@@ -228,9 +229,13 @@ test('隔离边界：穿越/编码/大小写/查询串/方法', async () => {
 // E. 已知行为记录：交互后才出现的 console.error 目前不影响判定（缺陷跟踪中）
 // ---------------------------------------------------------------------------
 
-test('行为记录：交互后 console.error 落 stderr 但不翻转 no_runtime_error（现状，修复后改断言）', browserOpts, async () => {
+test('回归：交互期非资源 console.error 翻判定 unplayable；资源 404 不翻（5d7cfa6 修复）', browserOpts, async () => {
   const { code, json, stderr } = await runCli([await fixture('late-console-error.html'), '--json', ...FAST]);
-  assert.equal(code, 0);
-  assert.equal(json.verdict, 'playable');
-  assert.match(stderr, /late-error-after-click/, '错误至少应被 surfacing 到 stderr');
+  assert.equal(code, 1);
+  assert.equal(json.verdict, 'unplayable');
+  const c = json.checks.find((x) => x.name === 'no_runtime_error');
+  assert.equal(c.pass, false);
+  assert.match(c.detail, /late-error-after-click/);
+  // 该夹具无资源 404；翻判定的错误须落 stderr「翻判定」栏
+  assert.match(stderr, /运行时错误（翻判定）:[\s\S]*late-error-after-click/);
 });
