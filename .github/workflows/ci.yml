@@ -15,8 +15,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: 单元测试（qa/blindplay.test.mjs）
-        run: node --test qa/blindplay.test.mjs
+      - name: 单元测试（qa/blindplay.test.mjs + qa/nav.test.mjs）
+        run: node --test qa/blindplay.test.mjs qa/nav.test.mjs
 
   # 构建：三个游戏各自 esbuild 打包，产物 dist/index.html 上传 artifact
   build:

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>claude-opus-5-5-demo · 3D 游戏导航</title>
+<style>
+  :root {
+    --bg: #14181f;
+    --bg-soft: #1c222c;
+    --card: #1f2733;
+    --card-hover: #26303e;
+    --border: #2d3748;
+    --text: #e6e9ef;
+    --muted: #9aa5b5;
+    --accent: #d97757;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: radial-gradient(1200px 600px at 50% -10%, #26303e 0%, var(--bg) 60%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+      "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  header {
+    text-align: center;
+    padding: 56px 24px 24px;
+  }
+  header h1 {
+    font-size: clamp(24px, 4vw, 40px);
+    font-weight: 700;
+    letter-spacing: 0.5px;
+  }
+  header h1 .accent { color: var(--accent); }
+  header p {
+    margin-top: 12px;
+    color: var(--muted);
+    font-size: clamp(13px, 2vw, 16px);
+  }
+  main {
+    flex: 1;
+    width: 100%;
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 24px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 20px;
+    align-content: start;
+  }
+  a.card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 24px;
+    text-decoration: none;
+    color: inherit;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+  }
+  a.card:hover {
+    transform: translateY(-4px);
+    background: var(--card-hover);
+    border-color: var(--accent);
+  }
+  a.card .emoji { font-size: 34px; line-height: 1; }
+  a.card h2 { font-size: 19px; font-weight: 650; }
+  a.card p { color: var(--muted); font-size: 14px; line-height: 1.6; }
+  a.card .cta {
+    margin-top: auto;
+    padding-top: 12px;
+    color: var(--accent);
+    font-size: 14px;
+    font-weight: 600;
+  }
+  footer {
+    text-align: center;
+    padding: 24px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+</style>
+</head>
+<body>
+  <header>
+    <h1>claude-opus-5-5-demo<span class="accent"> · 3D 游戏导航</span></h1>
+    <p>一句话提示词 · One Shot —— 三个可玩的 3D 网页游戏，单会话生成，零人工改动</p>
+  </header>
+
+  <main>
+    <a class="card" href="./pelican-bike/index.html">
+      <span class="emoji">🚲</span>
+      <h2>鹈鹕骑自行车</h2>
+      <p>海岸公路休闲骑行 — 围巾布料物理、昼夜循环、14 个成就</p>
+      <span class="cta">开始游戏 →</span>
+    </a>
+
+    <a class="card" href="./cf-transport-ship/index.html">
+      <span class="emoji">🔫</span>
+      <h2>穿越火线·运输船</h2>
+      <p>FPS 团队枪战 — 经典地图运输船、bots 对战、程序化音效</p>
+      <span class="cta">开始游戏 →</span>
+    </a>
+
+    <a class="card" href="./qq-speed/index.html">
+      <span class="emoji">🏎️</span>
+      <h2>QQ 飞车</h2>
+      <p>竞速漂移 racing — Shift 漂移、Ctrl 氮气、四张原创赛道</p>
+      <span class="cta">开始游戏 →</span>
+    </a>
+  </main>
+
+  <footer>
+    <p>Claude Opus 5.5 · 单会话 one-shot 生成 · 零人工改动</p>
+  </footer>
+</body>
+</html>

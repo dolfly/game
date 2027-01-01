@@ -102,6 +102,8 @@ node build.mjs    # 构建产物输出到 dist/index.html
 ## 仓库结构
 
 ```
+├── index.html             # 根导航页：静态链接三款游戏，随部署发布到 fnnas/game/index.html
+├── qa/                    # 盲玩质检（blindplay.mjs）与单测（blindplay.test.mjs / nav.test.mjs）
 ├── pelican-bike/          # 鹈鹕骑自行车
 │   ├── src/               # 11 个模块：pelican / bicycle / ocean / fish / sky / effects / audio ...
 │   ├── index.template.html# 页面模板（构建时注入 og:image 与打包后的 JS）
@@ -119,7 +121,7 @@ node build.mjs    # 构建产物输出到 dist/index.html
 └── README.md
 ```
 
-仓库只保存源码；`node_modules/`、`dist/` 构建产物不入库，克隆后执行上面的构建命令即可完整还原。
+仓库只保存源码；`node_modules/`、`dist/` 构建产物不入库，克隆后执行上面的构建命令即可完整还原。根目录 `index.html` 为静态导航页，链接三款游戏（相对路径 `./<游戏目录>/index.html`），无外部依赖，随部署发布到 `fnnas/game/index.html`。
 
 ## 生成过程与验证
 
