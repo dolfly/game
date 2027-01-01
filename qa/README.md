@@ -6,7 +6,7 @@
 
 | 设计件 | 实现 |
 | --- | --- |
-| **三层隔离** | ① 源码隔离：脚本只读 `dist/index.html` 一个文件，从不读 `src/`；② 上下文隔离：判定规则是游戏无关的通用规则，不注入任何游戏专有知识；③ 入口唯一化：本地 HTTP 服务只暴露 `/`（即该产物），其余路径（含 `src/`、`textures/` 等）一律 404。 |
+| **三层隔离** | ① 源码隔离：脚本只读 `dist/index.html` 一个文件，从不读 `src/`；② 上下文隔离：判定规则是游戏无关的通用规则，不注入任何游戏专有知识；③ 入口唯一化：本地 HTTP 服务只暴露 `/`（即该产物），其余路径（含 `src/`、`textures/` 等）一律 404，非 GET/HEAD 一律 405。 |
 | **build digest 绑定** | 判定 JSON 记录 `digest = sha256(产物文件)`。产物一变 digest 即变；配合 `--previous 旧判定.json` 可自动报「判定作废」。 |
 | **单一物理工具面** | 全部判定只经**一个**无头浏览器页面完成（一条操作通道），无第二套工具触碰产物。 |
 
@@ -15,7 +15,7 @@
 四条全过才判 `playable`，任一不过即 `unplayable`：
 
 1. `loaded` —— 页面在限定时间内完成加载；
-2. `no_runtime_error` —— 观察窗口内无未捕获 JS 异常、无 `console error`；
+2. `no_runtime_error` —— 观察窗口内无未捕获 JS 异常、无非资源加载的 `console error`（favicon/资源 404 这类 `Failed to load resource` 属资源加载失败，不翻判定，仅记 stderr）；
 3. `render_surface` —— 存在尺寸 > 0 的 `<canvas>` 渲染面（非黑屏/未挂载）；
 4. `interaction_feedback` —— 空闲画面持续推进，**或**发送一轮代表输入（点击渲染面 + 按下 `W`/`↑`/`Space`/`Enter`）后画面产生变化，即「游戏对一轮核心操作有反馈」。
 
@@ -55,8 +55,17 @@ node qa/blindplay.mjs cf-transport-ship/dist/index.html --previous last.json # �
 ## 自测
 
 ```bash
-cd qa && npm install && npm test   # node --test 跑纯逻辑单测（无浏览器依赖）
+cd qa && npm install && npm test   # node --test 跑纯逻辑单测（无浏览器依赖，CI 上不需 npm install）
 ```
+
+## CI
+
+仓库 `.github/workflows/ci.yml`（push/PR 到 `main` 触发）提供合并门取证：
+
+- `test` job：`node --test qa/blindplay.test.mjs`（纯逻辑，无浏览器依赖）。
+- `build` job：三个游戏各自 `npm ci && node build.mjs`，产物 `dist/index.html` 上传 artifact。
+
+E2E 浏览器判定（带 playwright 的 `blindplay.e2e.test.mjs`）由测试侧 TO 负责，不在本 CI 内（软渲染重 3D 单游戏 40–90s）。
 
 ## 局限与后续
 

@@ -7,6 +7,7 @@ import {
   buildVerdict,
   isStale,
   parseArgs,
+  isResourceLoadError,
   createSingleFileServer,
   listen,
 } from './blindplay.mjs';
@@ -59,6 +60,18 @@ test('isStale：digest 不一致 -> 判定作废（产物已变更）', () => {
   assert.equal(isStale({ digest: 'sha256:aaa' }, 'bbb'), true);
 });
 
+// ---- 运行时错误 vs 资源加载失败 ----
+
+test('isResourceLoadError：favicon/资源 404 属于资源加载失败，不翻判定', () => {
+  assert.equal(isResourceLoadError('Failed to load resource: the server responded with a status of 404 (Not Found)'), true);
+  assert.equal(isResourceLoadError('Failed to load resource: net::ERR_CONNECTION_REFUSED'), true);
+});
+
+test('isResourceLoadError：游戏主动 console.error 是运行时错误，应翻判定', () => {
+  assert.equal(isResourceLoadError('late-error-after-click'), false);
+  assert.equal(isResourceLoadError('加载失败：boom'), false);
+});
+
 // ---- 参数解析 ----
 
 test('parseArgs：默认值', () => {
@@ -108,6 +121,27 @@ test('单文件服务：/ 与 /index.html 返回产物，其余 404（隔离源�
 
     const assets = await request(server, '/textures/foo.png');
     assert.equal(assets.status, 404);
+  } finally {
+    server.close();
+  }
+});
+
+test('单文件服务：非 GET/HEAD 一律 405（单一入口仅允许只读）', async () => {
+  const server = createSingleFileServer('dist/index.html', Buffer.from('<html>ok</html>'));
+  const addr = await listen(server);
+  try {
+    const { port } = server.address();
+    const post = await new Promise((resolve, reject) => {
+      const req = http.request({ host: '127.0.0.1', port, path: '/', method: 'POST' }, (res) => {
+        let body = '';
+        res.on('data', (c) => { body += c; });
+        res.on('end', () => resolve({ status: res.statusCode, allow: res.headers.allow, body }));
+      });
+      req.on('error', reject);
+      req.end();
+    });
+    assert.equal(post.status, 405);
+    assert.equal(post.allow, 'GET, HEAD');
   } finally {
     server.close();
   }

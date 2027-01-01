@@ -29,6 +29,11 @@ export function sha256(buf) {
   return createHash('sha256').update(buf).digest('hex');
 }
 
+// 资源加载失败（favicon/404/网络）不是 JS 运行时错误，不翻转 no_runtime_error。
+export function isResourceLoadError(text) {
+  return /failed to load resource/i.test(text);
+}
+
 // 判定结果组装：checks 全过 -> playable，否则 unplayable；reasons 为逐条命中/未命中理由。
 export function buildVerdict({ artifact, digest, checks, durationMs }) {
   const verdict = checks.every((c) => c.pass) ? 'playable' : 'unplayable';
@@ -87,9 +92,14 @@ export function usage() {
   ].join('\n');
 }
 
-// 单一物理工具面：只暴露唯一可玩入口，其余路径一律 404（源码/上下文隔离到文件系统层面）。
+// 单一物理工具面：只暴露唯一可玩入口，其余路径一律 404，非 GET/HEAD 一律 405。
 export function createSingleFileServer(filePath, content) {
   return http.createServer((req, res) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8', Allow: 'GET, HEAD' });
+      res.end('Method Not Allowed');
+      return;
+    }
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname !== '/' && url.pathname !== '/index.html') {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -97,7 +107,7 @@ export function createSingleFileServer(filePath, content) {
       return;
     }
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-    res.end(content);
+    res.end(req.method === 'HEAD' ? undefined : content);
   });
 }
 
@@ -116,8 +126,8 @@ export function listen(server, host = '127.0.0.1') {
 // ---------------------------------------------------------------------------
 
 async function resolveBrowserPath(chromium) {
+  if (chromium) return chromium; // 显式 --chromium 优先
   if (process.env.BLINDPLAY_CHROMIUM) return process.env.BLINDPLAY_CHROMIUM;
-  if (chromium) return chromium;
   const { chromium: pwChromium } = await import('playwright-core');
   const bundled = pwChromium.executablePath();
   try {
@@ -129,12 +139,15 @@ async function resolveBrowserPath(chromium) {
 }
 
 async function runChecks(page, { interval, timeout, url }) {
-  const checks = [];
-  const errors = [];
+  const runtimeErrors = [];   // 真正翻判定的运行时错误（pageerror + 非资源加载的 console.error）
+  const resourceErrors = [];  // 资源加载失败（favicon/404/网络），仅记录不翻判定
 
-  page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+  page.on('pageerror', (e) => runtimeErrors.push(`pageerror: ${e.message}`));
   page.on('console', (msg) => {
-    if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
+    if (msg.type() !== 'error') return;
+    const text = msg.text();
+    if (isResourceLoadError(text)) resourceErrors.push(`console.error: ${text}`);
+    else runtimeErrors.push(`console.error: ${text}`);
   });
 
   // 1) loaded
@@ -147,14 +160,6 @@ async function runChecks(page, { interval, timeout, url }) {
   } catch (e) {
     loadedDetail = `加载失败: ${e.message}`;
   }
-  checks.push({ name: 'loaded', pass: loaded, detail: loadedDetail });
-
-  // 2) no_runtime_error
-  checks.push({
-    name: 'no_runtime_error',
-    pass: errors.length === 0,
-    detail: errors.length === 0 ? '观察窗口内无未捕获 JS 异常、无 console error' : errors[0],
-  });
 
   // 3) render_surface
   let surface = { width: 0, height: 0 };
@@ -166,15 +171,10 @@ async function runChecks(page, { interval, timeout, url }) {
         return { width: c.width || c.clientWidth || 0, height: c.height || c.clientHeight || 0 };
       });
     } catch (e) {
-      errors.push(`surface 探测失败: ${e.message}`);
+      runtimeErrors.push(`surface 探测失败: ${e.message}`);
     }
   }
   const hasSurface = surface.width > 0 && surface.height > 0;
-  checks.push({
-    name: 'render_surface',
-    pass: hasSurface,
-    detail: hasSurface ? `检测到 <canvas> 渲染面 ${surface.width}x${surface.height}` : '未检测到有效 <canvas> 渲染面（黑屏/未挂载）',
-  });
 
   // 4) interaction_feedback：空闲持续渲染 或 输入后画面变化（游戏对一轮操作有反馈）
   let ambient = false;
@@ -197,29 +197,36 @@ async function runChecks(page, { interval, timeout, url }) {
       const t2 = await shot();
       inputResponsive = t1 !== t2;
     } catch (e) {
-      errors.push(`交互采样失败: ${e.message}`);
+      runtimeErrors.push(`交互采样失败: ${e.message}`);
     }
   }
   const feedback = ambient || inputResponsive;
-  checks.push({
-    name: 'interaction_feedback',
-    pass: feedback,
-    detail: feedback
-      ? `画面有反馈（空闲推进=${ambient}，输入后变化=${inputResponsive}）`
-      : '画面无反馈：空闲不推进，且一轮代表输入（点击+按键）后画面仍无变化',
-  });
 
-  // 交互后再补一次错误核对（交互阶段可能触发异常）
-  const interactErr = errors.find((e) => e.startsWith('pageerror'));
-  if (interactErr) {
-    const idx = checks.findIndex((c) => c.name === 'no_runtime_error');
-    if (idx >= 0 && checks[idx].pass) {
-      checks[idx].pass = false;
-      checks[idx].detail = interactErr;
-    }
-  }
+  // 组装 checks：no_runtime_error 覆盖整个观察窗口（含交互阶段），不再晚补快照
+  const checks = [
+    { name: 'loaded', pass: loaded, detail: loadedDetail },
+    {
+      name: 'no_runtime_error',
+      pass: runtimeErrors.length === 0,
+      detail: runtimeErrors.length === 0
+        ? '观察窗口内无未捕获 JS 异常、无非资源加载的 console error'
+        : runtimeErrors[0] + (runtimeErrors.length > 1 ? `（共 ${runtimeErrors.length} 条）` : ''),
+    },
+    {
+      name: 'render_surface',
+      pass: hasSurface,
+      detail: hasSurface ? `检测到 <canvas> 渲染面 ${surface.width}x${surface.height}` : '未检测到有效 <canvas> 渲染面（黑屏/未挂载）',
+    },
+    {
+      name: 'interaction_feedback',
+      pass: feedback,
+      detail: feedback
+        ? `画面有反馈（空闲推进=${ambient}，输入后变化=${inputResponsive}）`
+        : '画面无反馈：空闲不推进，且一轮代表输入（点击+按键）后画面仍无变化',
+    },
+  ];
 
-  return { checks, errors };
+  return { checks, runtimeErrors, resourceErrors };
 }
 
 async function main() {
@@ -254,7 +261,7 @@ async function main() {
       const browser = await chromium.launch({ executablePath: execPath, headless: true });
       try {
         const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
-        const { checks, errors } = await runChecks(page, { interval: args.interval, timeout: args.timeout, url });
+        const { checks, runtimeErrors, resourceErrors } = await runChecks(page, { interval: args.interval, timeout: args.timeout, url });
         const verdict = buildVerdict({ artifact: artifactName, digest, checks, durationMs: Date.now() - started });
 
         // digest 绑定核验：旧判定对不上当前产物 -> 作废
@@ -282,8 +289,11 @@ async function main() {
           if (verdict.stale_from_previous) console.log(`  判定作废：产物已变更（旧 digest ${previous.digest}）`);
         }
         exitCode = verdict.verdict === 'playable' ? 0 : 1;
-        if (errors.length) {
-          console.error('[blindplay] 观察到的运行时错误:\n' + errors.join('\n'));
+        if (runtimeErrors.length) {
+          console.error('[blindplay] 运行时错误（翻判定）:\n' + runtimeErrors.join('\n'));
+        }
+        if (resourceErrors.length) {
+          console.error('[blindplay] 资源加载失败（不翻判定，仅记录）:\n' + resourceErrors.join('\n'));
         }
       } finally {
         await browser.close();
